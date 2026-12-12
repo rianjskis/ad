@@ -3,6 +3,9 @@ name: build naive
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -23,23 +26,36 @@ jobs:
           git clone --recursive --depth=1 https://github.com/SagerNet/cronet-go.git
 
       - name: Prepare cronet-go toolchain (linux arm64 musl)
+        shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           cd cronet-go
 
+          echo "=== Go version ==="
+          go version
+
+          echo "=== Download Linux ARM64 musl toolchain ==="
           go run ./cmd/build-naive \
             --target=linux/arm64 \
             --libc=musl \
             download-toolchain
 
+          echo "=== Configure toolchain environment ==="
           go run ./cmd/build-naive \
             --target=linux/arm64 \
             --libc=musl \
-            env >> "$GITHUB_ENV"
+            env | while IFS= read -r line; do
+              line="${line#export }"
+              [[ -z "$line" ]] && continue
+              echo "$line" >> "$GITHUB_ENV"
+            done
+
+          echo "=== Toolchain preparation completed ==="
 
       - name: Build sing-box (linux arm64 musl naive)
+        shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           cd sing-box
 
           export CGO_ENABLED=1
@@ -55,8 +71,9 @@ jobs:
             ./cmd/sing-box
 
       - name: Build sing-box (windows amd64 purego naive)
+        shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           cd sing-box
 
           export CGO_ENABLED=0
@@ -78,17 +95,19 @@ jobs:
           ndk-version: r29
 
       - name: Build sing-box (android arm64 naive)
+        shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
+          set -euxo pipefail
           cd sing-box
 
-          CC=${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang
+          CC="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang"
 
           export CGO_ENABLED=1
           export GOOS=android
           export GOARCH=arm64
-          export CC=${CC}
+          export CC
 
           TAGS="with_quic with_utls with_clash_api with_naive_outbound with_musl badlinkname tfogo_checklinkname0"
 
@@ -106,6 +125,7 @@ jobs:
             sing-box/sing-box-androidarm64
             sing-box/sing-box-linux-arm64-musl
             sing-box/sing-box-windows-amd64.exe
+          if-no-files-found: error
 
       - name: 删除工作流程运行
         uses: Mattraks/delete-workflow-runs@main

@@ -70,6 +70,24 @@ jobs:
             -o sing-box-linux-arm64-musl \
             ./cmd/sing-box
 
+      - name: Build sing-box (linux amd64)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd sing-box
+
+          export CGO_ENABLED=1
+          export GOOS=linux
+          export GOARCH=amd64
+
+          TAGS="with_quic with_utls with_clash_api with_musl badlinkname tfogo_checklinkname0"
+
+          go build -v -trimpath \
+            -tags "$TAGS" \
+            -ldflags "-checklinkname=0 -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -s -w -buildid=" \
+            -o sing-box-linux-amd64 \
+            ./cmd/sing-box
+            
       - name: Build sing-box (windows amd64 purego naive)
         shell: bash
         run: |
@@ -125,6 +143,7 @@ jobs:
             sing-box/sing-box-androidarm64
             sing-box/sing-box-linux-arm64-musl
             sing-box/sing-box-windows-amd64.exe
+            sing-box/sing-box-linux-amd64
           if-no-files-found: error
 
       - name: 删除工作流程运行

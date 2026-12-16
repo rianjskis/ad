@@ -1,3 +1,4 @@
+
 name: Update SRS Rule
 
 on:
@@ -5,46 +6,74 @@ on:
     - cron: "0 0 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
+      # 检出仓库
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      # 安装依赖
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y wget jq tar curl
 
+      # 下载最新稳定版 sing-box
       - name: Download sing-box (latest stable)
+        shell: bash
         run: |
-          SB_TAG=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | grep '"tag_name"' | cut -d '"' -f 4)
-          SB_VER=${SB_TAG#v}
+          set -euo pipefail
+
+          RELEASE_JSON=$(curl -fsSL --retry 3 \
+            -H "Accept: application/vnd.github+json" \
+            -H "User-Agent: GitHub-Actions" \
+            https://api.github.com/repos/SagerNet/sing-box/releases/latest)
+
+          SB_TAG=$(echo "$RELEASE_JSON" | jq -r '.tag_name // empty')
+
+          if [ -z "$SB_TAG" ]; then
+            echo "Error: Failed to get sing-box version"
+            echo "$RELEASE_JSON"
+            exit 1
+          fi
+
+          SB_VER="${SB_TAG#v}"
 
           echo "Latest version: $SB_TAG"
 
-          wget -qO sing-box.tar.gz \
-            "https://github.com/SagerNet/sing-box/releases/download/${SB_TAG}/sing-box-${SB_VER}-linux-amd64.tar.gz"
+          DOWNLOAD_URL="https://github.com/SagerNet/sing-box/releases/download/${SB_TAG}/sing-box-${SB_VER}-linux-amd64.tar.gz"
+
+          curl -fSL --retry 3 "$DOWNLOAD_URL" -o sing-box.tar.gz
 
           tar -xzf sing-box.tar.gz
-          mv sing-box-${SB_VER}-linux-amd64/sing-box ./sing-box
+
+          mv "sing-box-${SB_VER}-linux-amd64/sing-box" ./sing-box
+
           chmod +x ./sing-box
 
-      # 原有规则
+          ./sing-box version
+
+      # 下载广告规则
       - name: Download latest rule json
         run: |
           wget -qO AWAvenue-Ads-Rule-Singbox.json \
             "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/Filters/AWAvenue-Ads-Rule-Singbox.json"
 
+      # JSON 转换为 SRS
       - name: Convert json to srs
         run: |
           ./sing-box rule-set compile \
             --output ad.srs \
             AWAvenue-Ads-Rule-Singbox.json
-            
-      # httpdns 规则直接转换为 srs
+
+      # 下载并转换 HTTPDNS 规则
       - name: Download and convert httpdns rules
         run: |
           wget -qO httpdns.json \
@@ -54,9 +83,12 @@ jobs:
             --output httpdns.srs \
             httpdns.json
 
-      # 生成 cnip v4/v6 nft
+      # 生成中国 IPv4 / IPv6 nft 集合
       - name: Generate cnip v4/v6 nft
+        shell: bash
         run: |
+          set -euo pipefail
+
           # 下载 Loyalsoldier 中国 IP 地址列表
           wget -qO cn.txt \
             "https://github.com/Loyalsoldier/geoip/raw/refs/heads/release/text/cn.txt"
@@ -70,7 +102,7 @@ jobs:
             echo "    elements = {"
 
             awk '
-              /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ {
+              /^[0-9]+(\.[0-9]+){3}\/[0-9]+$/ {
                 print "        " $0 ","
               }
             ' cn.txt
@@ -88,7 +120,7 @@ jobs:
             echo "    elements = {"
 
             awk '
-              /:/ {
+              /:/ && /^[0-9a-fA-F:]+\/[0-9]+$/ {
                 print "        " $0 ","
               }
             ' cn.txt
@@ -101,18 +133,21 @@ jobs:
           echo "===== cnip_v4.nft ====="
           head -n 10 cnip_v4.nft
           echo "..."
-          echo "IPv4 entries: $(grep -cE '^[[:space:]]+[0-9]+\.' cnip_v4.nft)"
+          echo "IPv4 entries: $(grep -cE '^[[:space:]]+[0-9]+\.' cnip_v4.nft || true)"
 
           echo "===== cnip_v6.nft ====="
           head -n 10 cnip_v6.nft
           echo "..."
-          echo "IPv6 entries: $(grep -cE '^[[:space:]]+[0-9a-fA-F]*:' cnip_v6.nft)"
+          echo "IPv6 entries: $(grep -cE '^[[:space:]]+[0-9a-fA-F:]+/' cnip_v6.nft || true)"
 
       # 提交更新
       - name: Commit and push
+        shell: bash
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add \
             ad.srs \
@@ -120,11 +155,15 @@ jobs:
             cnip_v4.nft \
             cnip_v6.nft
 
-          git commit -m "Update rules $(date -u +'%Y-%m-%d %H:%M:%S')" || echo "No changes to commit"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update rules $(date -u +'%Y-%m-%d %H:%M:%S')"
+            git push
+          fi
 
-          git push
-
-      - name: 删除工作流程运行
+      # 清理旧工作流运行记录
+      - name: Delete old workflow runs
         uses: Mattraks/delete-workflow-runs@main
         with:
           token: ${{ github.token }}

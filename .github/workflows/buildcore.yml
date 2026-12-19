@@ -40,21 +40,6 @@ jobs:
             -o sing-boxlinuxarm64 \
             ./cmd/sing-box
             
-      - name: Build sing-box (linux amd64)
-        env:
-          TAGS: with_quic with_utls with_clash_api badlinkname tfogo_checklinkname0
-        run: |
-          cd sing-box
-          export CGO_ENABLED=0
-          export GOOS=linux
-          export GOARCH=amd64
-
-          go build -v -trimpath \
-            -tags "$TAGS" \
-            -ldflags "-checklinkname=0 -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -s -w -buildid=" \
-            -o sing-boxlinuxamd64 \
-            ./cmd/sing-box
-            
       - name: Build sing-box (windows amd64)
         env:
           TAGS: with_quic with_utls with_clash_api badlinkname tfogo_checklinkname0
@@ -98,7 +83,6 @@ jobs:
           path: |
             sing-box/sing-boxandroidarm64
             sing-box/sing-boxlinuxarm64
-            sing-box/sing-boxlinuxamd64
             sing-box/sing-box.exe
 
       - name: 删除工作流程运行

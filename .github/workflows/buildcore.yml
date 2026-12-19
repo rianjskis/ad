@@ -77,7 +77,7 @@ jobs:
             ./cmd/sing-box
 
       - name: Upload files
-        uses: actions/upload-artifact@6
+        uses: actions/upload-artifact@v6
         with:
           name: sing-box
           path: |

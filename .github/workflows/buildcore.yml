@@ -1,3 +1,4 @@
+
 name: build core
 
 on:
@@ -8,7 +9,6 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -39,7 +39,7 @@ jobs:
             -ldflags "-checklinkname=0 -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -s -w -buildid=" \
             -o sing-boxlinuxarm64 \
             ./cmd/sing-box
-            
+
       - name: Build sing-box (windows amd64)
         env:
           TAGS: with_quic with_utls with_clash_api badlinkname tfogo_checklinkname0
@@ -76,7 +76,7 @@ jobs:
             -o sing-boxandroidarm64 \
             ./cmd/sing-box
 
-     - name: Build sing-box (linux amd64)
+      - name: Build sing-box (linux amd64)
         env:
           TAGS: with_quic with_utls with_clash_api badlinkname tfogo_checklinkname0
         run: |
@@ -90,7 +90,7 @@ jobs:
             -ldflags "-checklinkname=0 -X 'internal/godebug.defaultGODEBUG=multipathtcp=0' -s -w -buildid=" \
             -o sing-boxlinuxamd64 \
             ./cmd/sing-box
-            
+
       - name: Upload files
         uses: actions/upload-artifact@v6
         with:
